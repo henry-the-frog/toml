@@ -1,1 +1,1 @@
-export { parse } from './toml.js';
+export { parse, stringify } from './toml.js';

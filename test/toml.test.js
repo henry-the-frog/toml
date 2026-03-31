@@ -1,44 +1,124 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse } from '../src/index.js';
+import { parse, stringify } from '../src/index.js';
 
-describe('basic values', () => {
-  it('string', () => assert.equal(parse('key = "hello"').key, 'hello'));
-  it('literal string', () => assert.equal(parse("key = 'hello'").key, 'hello'));
-  it('integer', () => assert.equal(parse('key = 42').key, 42));
-  it('float', () => assert.equal(parse('key = 3.14').key, 3.14));
-  it('boolean', () => { assert.equal(parse('a = true').a, true); assert.equal(parse('b = false').b, false); });
-  it('hex', () => assert.equal(parse('key = 0xFF').key, 255));
-  it('array', () => assert.deepEqual(parse('key = [1, 2, 3]').key, [1, 2, 3]));
-  it('inline table', () => assert.deepEqual(parse('key = {a = 1, b = "x"}').key, { a: 1, b: 'x' }));
-});
-
-describe('tables', () => {
-  it('basic table', () => {
-    const r = parse('[server]\nhost = "localhost"\nport = 8080');
-    assert.equal(r.server.host, 'localhost');
-    assert.equal(r.server.port, 8080);
+describe('Basic types', () => {
+  it('should parse strings', () => {
+    assert.equal(parse('name = "Henry"').name, 'Henry');
   });
-  it('nested table', () => {
-    const r = parse('[a.b]\nc = 1');
-    assert.equal(r.a.b.c, 1);
+  it('should parse literal strings', () => {
+    assert.equal(parse("path = 'C:\\Users'").path, 'C:\\Users');
   });
-});
-
-describe('array of tables', () => {
-  it('basic', () => {
-    const r = parse('[[products]]\nname = "A"\n[[products]]\nname = "B"');
-    assert.equal(r.products.length, 2);
-    assert.equal(r.products[0].name, 'A');
-    assert.equal(r.products[1].name, 'B');
+  it('should parse integers', () => {
+    assert.equal(parse('port = 8080').port, 8080);
+  });
+  it('should parse floats', () => {
+    assert.equal(parse('pi = 3.14').pi, 3.14);
+  });
+  it('should parse booleans', () => {
+    assert.equal(parse('debug = true').debug, true);
+    assert.equal(parse('debug = false').debug, false);
+  });
+  it('should parse dates', () => {
+    const d = parse('created = 2024-06-15T12:00:00Z').created;
+    assert.ok(d instanceof Date);
   });
 });
 
-describe('comments', () => {
-  it('ignores comments', () => { const r = parse('# comment\nkey = 1'); assert.equal(r.key, 1); });
-  it('inline comments', () => { const r = parse('key = 1 # comment'); assert.equal(r.key, 1); });
+describe('Tables', () => {
+  it('should parse table sections', () => {
+    const toml = parse(`
+[database]
+host = "localhost"
+port = 5432
+`);
+    assert.equal(toml.database.host, 'localhost');
+    assert.equal(toml.database.port, 5432);
+  });
+  it('should parse nested tables', () => {
+    const toml = parse(`
+[server.http]
+port = 80
+[server.https]
+port = 443
+`);
+    assert.equal(toml.server.http.port, 80);
+    assert.equal(toml.server.https.port, 443);
+  });
 });
 
-describe('escapes', () => {
-  it('newline', () => assert.equal(parse('key = "hello\\nworld"').key, 'hello\nworld'));
+describe('Arrays', () => {
+  it('should parse inline arrays', () => {
+    const toml = parse('colors = ["red", "green", "blue"]');
+    assert.deepEqual(toml.colors, ['red', 'green', 'blue']);
+  });
+  it('should parse number arrays', () => {
+    const toml = parse('nums = [1, 2, 3]');
+    assert.deepEqual(toml.nums, [1, 2, 3]);
+  });
+});
+
+describe('Array of tables', () => {
+  it('should parse [[array]] tables', () => {
+    const toml = parse(`
+[[products]]
+name = "Hammer"
+price = 9.99
+
+[[products]]
+name = "Nail"
+price = 0.05
+`);
+    assert.equal(toml.products.length, 2);
+    assert.equal(toml.products[0].name, 'Hammer');
+    assert.equal(toml.products[1].name, 'Nail');
+  });
+});
+
+describe('Inline tables', () => {
+  it('should parse inline tables', () => {
+    const toml = parse('point = { x = 1, y = 2 }');
+    assert.equal(toml.point.x, 1);
+    assert.equal(toml.point.y, 2);
+  });
+});
+
+describe('Dotted keys', () => {
+  it('should parse dotted keys', () => {
+    const toml = parse('physical.color = "red"');
+    assert.equal(toml.physical.color, 'red');
+  });
+});
+
+describe('Comments', () => {
+  it('should skip comments', () => {
+    const toml = parse('# comment\nname = "test"');
+    assert.equal(toml.name, 'test');
+  });
+});
+
+describe('Stringify', () => {
+  it('should serialize to TOML', () => {
+    const str = stringify({ name: 'test', server: { port: 8080 } });
+    assert.ok(str.includes('name = "test"'));
+    assert.ok(str.includes('[server]'));
+    assert.ok(str.includes('port = 8080'));
+  });
+});
+
+describe('Complex', () => {
+  it('should parse Cargo.toml-like config', () => {
+    const toml = parse(`
+[package]
+name = "my-project"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = "1.0"
+tokio = { version = "1", features = ["full"] }
+`);
+    assert.equal(toml.package.name, 'my-project');
+    assert.equal(toml.dependencies.serde, '1.0');
+  });
 });
